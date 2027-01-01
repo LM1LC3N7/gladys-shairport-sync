@@ -313,6 +313,39 @@ test('a refused subscription is said', async () => {
   assert.match(statusText(gladys), /check the rights/);
 });
 
+test('connected once the topics are subscribed to, not before; rights given later are seen', async () => {
+  const { gladys, mqtt } = await setup({ open: false });
+  mqtt.last.subscribeError = new Error('not allowed');
+  mqtt.last.open();
+  await settle();
+  assert.equal(gladys.fake.connectionStatus.connected, false);
+  mqtt.last.close();
+  await settle();
+  mqtt.last.subscribeError = undefined;
+  mqtt.last.holdSubscribe = true;
+  mqtt.last.open();
+  await settle();
+  const { connected } = gladys.fake.connectionStatus;
+  assert.equal(connected, false, 'the broker has not answered yet');
+  assert.match(statusText(gladys), /lost: reconnecting/, 'nor is it said refused again');
+  mqtt.last.releaseSubscribe();
+  await settle();
+  assert.equal(gladys.fake.connectionStatus.connected, true);
+  assert.match(statusText(gladys), /not known now \(orange dot on the device\)/);
+  assert.equal(badge(gladys).degraded, true);
+});
+
+test('a broker lost after it was subscribed to: not connected before the next subscription', async () => {
+  const { gladys, mqtt, advance } = await setup();
+  assert.equal(gladys.fake.connectionStatus.connected, true);
+  mqtt.last.close();
+  mqtt.last.holdSubscribe = true;
+  mqtt.last.open();
+  await advance(2 * MINUTE);
+  assert.equal(gladys.fake.connectionStatus.connected, false);
+  assert.doesNotMatch(statusText(gladys), /check the rights/, 'not refused either');
+});
+
 test('one odd message never stops the others; neither topic nor title is logged', async () => {
   const { gladys, mqtt, app, logger, say, advance } = await setup();
   const [receiver] = app.receivers.values();

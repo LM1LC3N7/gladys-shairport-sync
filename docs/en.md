@@ -79,11 +79,19 @@ turned off or unplugged**. So:
 - an **orange dot** on the badge of the device: the playback is not known, what is
   shown may be old. It is the case after a start of Gladys or a loss of the
   broker, until the music starts, pauses or stops; and when a receiver said to be
-  playing was silent for more than 3 hours;
+  playing or paused was silent for more than 3 hours. The integration itself is
+  shown as connected: it reaches the broker;
 - an **unreachable** badge: the connection to the broker is lost (or the topic was
   taken out of the settings);
-- a receiver unplugged in the middle of a song stays shown as playing during
-  those 3 hours. Gladys does not pretend that the music was stopped.
+- a receiver unplugged in the middle of a song, or of a pause, stays shown as
+  playing, or paused, during those 3 hours. Gladys does not pretend that the music
+  was stopped. A pause that really lasts longer gets the orange dot too, until the
+  next message;
+- saving other topics in the settings, or a new password, connects again: the
+  orange dot comes back on every receiver until its next message.
+
+A message may also be lost on the way, when the receiver is away from the broker for
+a moment: a pause or a title may then be missed until the next one.
 
 If you set `publish_retain` in Shairport Sync, the messages kept by the broker are
 ignored: nothing tells how old they are. Do not read through a bridge between two
@@ -97,16 +105,23 @@ Three triggers, for one receiver or for any:
 - **AirPlay: the music is over**: turn it off. It comes after the delay of
   `active_state_timeout`; make it longer if short pauses trigger it;
 - **AirPlay: another track**, with `title`, `artist` and `album`. The same title
-  played again does not count.
+  played again does not count. A track chosen during a pause is told when it plays.
 
-A start that happens while Gladys or the broker is stopped may be missed. If the
-receiver was known to be stopped before a loss of the broker, the scene starts at
-the next sound heard. An event that Gladys could not take within a minute is
-dropped.
+**In doubt, no scene starts.** So these may be missed:
+
+- a start or an end that happens while Gladys, the broker or the connection of the
+  receiver is down. If the last thing known of the receiver was the end of its
+  music, the missed start is told at the next sound announced: the end of the
+  loading, or the next skip or resume. After a restart of Gladys, nothing is known:
+  the scene waits for the next true start. An end may so come without its start;
+- another track, as long as the playback is unknown (orange dot), and the first one
+  heard after a restart of Gladys in the middle of the music;
+- an event that Gladys could not take within a minute.
 
 With an AirPlay 2 source, a pause longer than `active_state_timeout` ends the
 session: "the music is over", then "the music starts" when it resumes. A shorter
-one may not be seen at all.
+one may not be seen at all. Do not set this delay to 0: Shairport Sync then announces
+a start, an end and a start again each time a phone connects.
 
 ## Remote control
 
@@ -121,6 +136,8 @@ It depends on the phone and on the app: some ignore these commands. Gladys does
 not show what you asked but what the receiver then says, so nothing changes when
 the command is ignored. If nobody listens (receiver off, `enable_remote`
 missing), the badge says so, with a broker that speaks MQTT 5 (Mosquitto does).
+"Nobody" is the word of the broker: a tool subscribed to everything (MQTT Explorer,
+`mosquitto_sub -t '#'`) counts as somebody, and hides a receiver that is off.
 A command is not sent again when the broker does not answer.
 
 There is no volume command: Shairport Sync only takes "a little louder" and "a
@@ -130,7 +147,7 @@ little quieter" over MQTT.
 
 | Message                                      | What to do                                                                                                |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Nothing known yet of the receivers           | Normal until the music starts, pauses or stops. Then: same topic on both sides? `publish_parsed = "yes"`? |
+| The playback is not known now                | Normal until the music starts, pauses or stops. Then: same topic on both sides? `publish_parsed = "yes"`? |
 | The broker refused the connection            | Wrong user name or password. Nothing is tried again until you correct them or press "Test the connection" |
 | The broker refuses the reading of the topics | Allow this user to read `<topic>/#` (and to write `<topic>/remote` for the remote control)                |
 | The covers are no longer read                | One was over 2 MB and your broker does not speak MQTT 5. Restart the integration to try again             |

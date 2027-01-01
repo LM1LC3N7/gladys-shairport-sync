@@ -8,10 +8,18 @@
 //     10 s after the sound stopped, `active_state_timeout`);
 //   - `play_start` / `play_end`: the sound stream opens, closes;
 //   - `play_flush`: the buffer was emptied (skip, seek or pause), then
-//     `play_resume` when the sound is back: nothing after 5 s is a pause;
+//     `play_resume` when the sound is back: nothing after 5 s is a pause.
+//     `play_resume` always means sound, `play_start` does not (AirPlay 2 opens
+//     the stream first, the session beginning again with the sound);
 //   - with AirPlay 2, a pause may say nothing but `active_end` after its
 //     delay, and the music resumes with `active_start` alone, without the title
 //     again: the track is kept until `play_end`.
+// Any of them may be lost (QoS 0, a receiver away from the broker for a while).
+//
+// Events: `active_start` and `active_end` are always true ones. A start that was
+// missed is told at the next `play_resume`, only if the receiver had said that
+// its session was over (`over`). `track_changed` waits for the sound: never
+// while paused, nor while the playback is unknown. In doubt, no event.
 //
 // Unknown is not stopped: without the broker, or before the first message, the
 // view is empty, so nothing is sent to Gladys and no event leaves.
@@ -35,8 +43,8 @@ export class Player {
    */
   constructor({ monotonic, later, cancel, changed, event, coverRefused = () => {} }) {
     Object.assign(this, { monotonic, later, cancel, changed, event, coverRefused });
-    /** The last session known before the broker was lost: true, false or undefined. */
-    this.sessionBefore = undefined;
+    /** The receiver said its session was over, no start told since (kept over a loss). */
+    this.over = false;
     /** The last track known (kept over a loss): what `track_changed` is compared with. */
     this.announced = undefined;
     this.reset();
@@ -47,6 +55,10 @@ export class Player {
     this.session = undefined;
     /** Sound is going out (true), paused (false), unknown (undefined). */
     this.playing = undefined;
+    /** `play_start` was heard, and no `play_end` since. */
+    this.stream = false;
+    /** The buffer was emptied, no sound since. */
+    this.flushed = false;
     this.track = undefined;
     /** { image } | null (none) | undefined (unknown) */
     this.cover = undefined;
@@ -60,7 +72,6 @@ export class Player {
 
   /** The broker is lost: what happens now is not known, and not "stopped". */
   lost() {
-    this.sessionBefore = this.session ?? this.sessionBefore;
     for (const name of ['flush', 'metadata']) {
       this.cancel(name);
     }
@@ -72,13 +83,9 @@ export class Player {
     return this.session !== undefined && this.playing !== undefined && !this.silent;
   }
 
-  /** Said to be playing, but not heard for hours: a receiver unplugged says nothing. */
+  /** A session in progress, but not heard for hours: a receiver unplugged says nothing. */
   get silent() {
-    return (
-      this.session === true &&
-      this.playing === true &&
-      this.monotonic() - this.heardAt >= TIMINGS.silentWhilePlaying
-    );
+    return this.session === true && this.monotonic() - this.heardAt >= TIMINGS.silentSession;
   }
 
   /** What Gladys is told (the keys of publishNowPlaying); a missing key is unknown. */
@@ -131,38 +138,54 @@ export class Player {
     switch (name) {
       case 'active_start':
         this.begin();
-        this.playing = true;
+        this.sound();
+        if (!this.batch) {
+          // A track chosen during an AirPlay 2 pause, unless a new stream opens now.
+          this.later('metadata', TIMINGS.metadataSettle, () => this.announce());
+        }
         break;
       case 'active_end':
-        this.cancel('flush');
+        this.noSound();
         this.session = false;
-        this.sessionBefore = undefined;
-        this.playing = false;
+        this.over = true;
         this.event(TRIGGERS.ENDED);
         break;
       case 'play_end':
-        this.cancel('flush');
+        this.noSound();
+        this.stream = false;
         this.unknownSession();
-        this.playing = false;
         // The stream is closed: its track is not the one of the next stream.
         this.forgetTrack();
+        this.announced = NO_TRACK;
         break;
       case 'play_flush':
         this.unknownSession();
+        this.flushed = true;
         this.later('flush', TIMINGS.pauseAfterFlush, () => {
           this.playing = false;
           this.changed();
         });
         break;
-      default:
-        // play_start, play_resume: sound.
-        this.cancel('flush');
-        if (this.session === undefined && this.sessionBefore === false) {
-          // Nothing was playing before the broker was lost: its start was missed.
+      case 'play_resume':
+        if (this.over) {
+          // Sound after the end of the last session: a start was missed.
           this.begin();
         }
         this.unknownSession();
-        this.playing = true;
+        this.sound();
+        // Another track chosen while the music was paused.
+        this.announce();
+        break;
+      default:
+        // play_start
+        if (this.stream) {
+          // A stream in a stream: the receiver restarted, or the end was lost. The
+          // track of before is not the one of this stream, the texts coming now are.
+          this.forgetTrack({ batch: false });
+        }
+        this.stream = true;
+        this.unknownSession();
+        this.sound();
     }
   }
 
@@ -172,19 +195,27 @@ export class Player {
   }
 
   begin() {
-    this.cancel('flush');
     this.session = true;
-    this.sessionBefore = undefined;
+    this.over = false;
     this.announced ??= NO_TRACK;
     this.event(TRIGGERS.STARTED);
-    // Another track chosen while the music was paused.
-    this.announce();
   }
 
-  /** `track_changed`, once per track, never while nothing plays. */
+  sound() {
+    this.cancel('flush');
+    this.flushed = false;
+    this.playing = true;
+  }
+
+  noSound() {
+    this.cancel('flush');
+    this.playing = false;
+  }
+
+  /** `track_changed`, once per track, only while it is heard, never before its session. */
   announce() {
     const track = this.track ?? NO_TRACK;
-    if (this.session === false || track.title === '') {
+    if (this.over || !this.playing || this.flushed || track.title === '') {
       return;
     }
     const last = this.announced;
@@ -200,24 +231,28 @@ export class Player {
     }
   }
 
-  forgetTrack() {
-    this.cancel('metadata');
-    this.batch = undefined;
+  /** `batch`: the texts still being received too. */
+  forgetTrack({ batch = true } = {}) {
+    if (batch) {
+      this.cancel('metadata');
+      this.batch = undefined;
+    }
     this.track = undefined;
     this.cover = null;
     this.coverAt = undefined;
-    this.announced = NO_TRACK;
   }
 
-  /** The texts of a track come one by one: read together once they stop coming. */
+  /**
+   * The texts of a track come one by one: read together once they stop coming.
+   * Without a title, it is waited for as long as allowed.
+   */
   onText(name, text) {
     const now = this.monotonic();
     this.batch ??= { at: now, texts: {} };
     this.batch.texts[name] = text;
-    const left = this.batch.at + TIMINGS.metadataMax - now;
-    this.later('metadata', Math.max(0, Math.min(TIMINGS.metadataSettle, left)), () =>
-      this.onBatch(),
-    );
+    const left = Math.max(0, this.batch.at + TIMINGS.metadataMax - now);
+    const wait = this.batch.texts.title === undefined ? left : TIMINGS.metadataSettle;
+    this.later('metadata', Math.min(wait, left), () => this.onBatch());
   }
 
   onBatch() {
@@ -225,7 +260,11 @@ export class Player {
     this.batch = undefined;
     const before = this.track ?? NO_TRACK;
     // A title starts a new description: what does not come with it is unknown.
-    this.track = { ...(texts.title === undefined ? before : NO_TRACK), ...texts };
+    // So does another artist or album: the title of that track was lost.
+    const another =
+      texts.title !== undefined ||
+      ['artist', 'album'].some((key) => texts[key] && before[key] && texts[key] !== before[key]);
+    this.track = { ...(another ? NO_TRACK : before), ...texts };
     const { title, artist, album } = this.track;
     if (title !== before.title || artist !== before.artist || album !== before.album) {
       const sameAlbum = album !== '' && album === before.album && artist === before.artist;

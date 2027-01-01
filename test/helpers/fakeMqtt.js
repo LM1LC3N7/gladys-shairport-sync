@@ -19,7 +19,12 @@ export class FakeMqttClient extends EventEmitter {
 
   subscribe(topics, options, callback) {
     this.subscriptions.push(...[].concat(topics));
-    callback?.(this.subscribeError ?? null, []);
+    const answer = () => callback?.(this.subscribeError ?? null, []);
+    if (this.holdSubscribe) {
+      this.releaseSubscribe = answer;
+    } else {
+      answer();
+    }
   }
 
   unsubscribe(topics, callback) {

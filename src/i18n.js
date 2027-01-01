@@ -127,17 +127,17 @@ export const T = {
     'Connected to the broker, but it refuses the reading of the topics: check the rights (ACL) of this user.',
     'Connecté au broker, mais il refuse la lecture des sujets : vérifiez les droits (ACL) de cet utilisateur.',
   ),
-  /** Nothing proves that a receiver is there: it only speaks while it plays. */
+  /** Connected, but nothing proves that a receiver is there: it only speaks while it plays. */
   waiting: (total, notes) =>
     withNotes(
-      `Connected to the broker. Nothing known yet of the ${total} receiver(s): Shairport Sync only speaks when music starts, pauses or stops. If nothing comes then, check the topic and "publish_parsed" (see the guide).`,
-      `Connecté au broker. Rien de connu encore sur ${total} récepteur(s) : Shairport Sync ne parle que quand la musique démarre, se met en pause ou s'arrête. Si rien ne vient alors, vérifiez le sujet et « publish_parsed » (voir le guide).`,
+      `Connected to the broker. The playback of the ${total} receiver(s) is not known now (orange dot on the device): Shairport Sync only speaks when music starts, pauses or stops. If nothing comes then, check the topic and "publish_parsed" (see the guide).`,
+      `Connecté au broker. La lecture de ${total} récepteur(s) n'est pas connue pour l'instant (point orange sur l'appareil) : Shairport Sync ne parle que quand la musique démarre, se met en pause ou s'arrête. Si rien ne vient alors, vérifiez le sujet et « publish_parsed » (voir le guide).`,
       notes,
     ),
   connected: (known, total, notes) =>
     withNotes(
-      `Connected: playback known for ${known} receiver(s) out of ${total}.`,
-      `Connecté : lecture connue pour ${known} récepteur(s) sur ${total}.`,
+      `Connected: playback known for ${known} receiver(s) out of ${total}.${known < total ? ' The others have an orange dot: they only speak when music starts, pauses or stops.' : ''}`,
+      `Connecté : lecture connue pour ${known} récepteur(s) sur ${total}.${known < total ? " Les autres ont un point orange : ils ne parlent que quand la musique démarre, se met en pause ou s'arrête." : ''}`,
       notes,
     ),
 };
@@ -157,8 +157,8 @@ export const BADGE = {
     "Lecture inconnue depuis la dernière connexion : Shairport Sync parle quand la musique démarre, se met en pause ou s'arrête. L'affichage peut être ancien.",
   ),
   silent: both(
-    `Said to be playing, but silent for more than ${TIMINGS.silentWhilePlaying / HOUR} h: the receiver may be off. What is shown may be old.`,
-    `Annoncé en lecture, mais muet depuis plus de ${TIMINGS.silentWhilePlaying / HOUR} h : le récepteur est peut-être éteint. L'affichage peut être ancien.`,
+    `Said to be playing or paused, but silent for more than ${TIMINGS.silentSession / HOUR} h: the receiver may be off. What is shown may be old.`,
+    `Annoncé en lecture ou en pause, mais muet depuis plus de ${TIMINGS.silentSession / HOUR} h : le récepteur est peut-être éteint. L'affichage peut être ancien.`,
   ),
   noRemote: both(
     'The last command reached nobody: receiver off, or "enable_remote" not set in Shairport Sync.',

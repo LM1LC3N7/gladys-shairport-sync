@@ -66,10 +66,10 @@
     "to": "    this.events.push"
   },
   {
-    "name": "status connected without a known playback",
+    "name": "status connected although refused",
     "file": "src/app.js",
-    "from": "    if (known > 0) {",
-    "to": "    if (true) {"
+    "from": "    if (!this.subscribed) {\n      return this.setStatus",
+    "to": "    if (false) {\n      return this.setStatus"
   },
   {
     "name": "refused credentials sent again",
@@ -98,8 +98,8 @@
   {
     "name": "denied subscription ignored",
     "file": "src/app.js",
-    "from": "      this.denied = true;\n",
-    "to": ""
+    "from": "this.subscribed = !isDenied(err, granted);",
+    "to": "this.subscribed = true;"
   },
   {
     "name": "test without a cooldown",
@@ -128,14 +128,14 @@
   {
     "name": "silent still vouched for",
     "file": "src/player.js",
-    "from": ">= TIMINGS.silentWhilePlaying",
+    "from": ">= TIMINGS.silentSession",
     "to": ">= Infinity"
   },
   {
     "name": "idle silent is suspect",
     "file": "src/player.js",
-    "from": "      this.playing === true &&\n",
-    "to": ""
+    "from": "return this.session === true && this.monotonic()",
+    "to": "return this.monotonic()"
   },
   {
     "name": "flush is a pause at once",
@@ -146,26 +146,26 @@
   {
     "name": "resume does not cancel the pause",
     "file": "src/player.js",
-    "from": "        // play_start, play_resume: sound.\n        this.cancel('flush');\n",
-    "to": "        // play_start, play_resume: sound.\n"
+    "from": "  sound() {\n    this.cancel('flush');\n",
+    "to": "  sound() {\n"
   },
   {
     "name": "missed start not told",
     "file": "src/player.js",
-    "from": "this.session === undefined && this.sessionBefore === false",
-    "to": "false"
+    "from": "        if (this.over) {\n",
+    "to": "        if (false) {\n"
   },
   {
     "name": "false start after a restart",
     "file": "src/player.js",
-    "from": "this.session === undefined && this.sessionBefore === false",
-    "to": "this.session === undefined"
+    "from": "        if (this.over) {\n",
+    "to": "        if (this.over || this.session === undefined) {\n"
   },
   {
     "name": "track kept over a stream",
     "file": "src/player.js",
-    "from": "        this.forgetTrack();\n",
-    "to": ""
+    "from": "        this.forgetTrack();\n        this.announced",
+    "to": "        this.announced"
   },
   {
     "name": "timers kept over a loss",
@@ -176,7 +176,7 @@
   {
     "name": "artist of the track before",
     "file": "src/player.js",
-    "from": "...(texts.title === undefined ? before : NO_TRACK), ...texts",
+    "from": "...(another ? NO_TRACK : before), ...texts",
     "to": "...before, ...texts"
   },
   {
@@ -194,8 +194,8 @@
   {
     "name": "event while nothing plays",
     "file": "src/player.js",
-    "from": "if (this.session === false || track.title === '') {",
-    "to": "if (track.title === '') {"
+    "from": "if (this.over || !this.playing ||",
+    "to": "if (this.over ||"
   },
   {
     "name": "first track of a restart told",
@@ -206,8 +206,8 @@
   {
     "name": "metadata never forced",
     "file": "src/player.js",
-    "from": "Math.max(0, Math.min(TIMINGS.metadataSettle, left))",
-    "to": "TIMINGS.metadataSettle"
+    "from": "Math.min(wait, left)",
+    "to": "wait"
   },
   {
     "name": "mute erases the level",
@@ -304,5 +304,191 @@
     "file": "src/config.js",
     "from": "remote: strictTrue(c.enable_remote)",
     "to": "remote: !strictFalse(c.enable_remote)"
+  },
+  {
+    "name": "connected before the subscription",
+    "file": "src/app.js",
+    "from": "|| this.subscribed === undefined) {",
+    "to": ") {"
+  },
+  {
+    "name": "subscription of the connection before",
+    "file": "src/app.js",
+    "from": "    this.subscribed = undefined;\n    const topics",
+    "to": "    const topics"
+  },
+  {
+    "name": "players forgotten with the configuration",
+    "file": "src/app.js",
+    "from": "followed.get(id)?.player ??",
+    "to": ""
+  },
+  {
+    "name": "players kept for another broker",
+    "file": "src/app.js",
+    "from": "brokerUrl === this.followedBroker ?",
+    "to": "true ?"
+  },
+  {
+    "name": "kept players still vouched for",
+    "file": "src/app.js",
+    "from": "      player.lost();\n      const receiver",
+    "to": "      const receiver"
+  },
+  {
+    "name": "waiting events lost with the configuration",
+    "file": "src/app.js",
+    "from": "this.events ??= new SceneEvents",
+    "to": "this.events = new SceneEvents"
+  },
+  {
+    "name": "events of a deleted device",
+    "file": "src/app.js",
+    "from": "    this.events?.forget(device?.external_id);\n",
+    "to": ""
+  },
+  {
+    "name": "events not stopped at the end",
+    "file": "src/app.js",
+    "from": "      this.events?.stop();\n",
+    "to": ""
+  },
+  {
+    "name": "paused silent still vouched for",
+    "file": "src/player.js",
+    "from": "return this.session === true && this.monotonic()",
+    "to": "return this.session === true && this.playing === true && this.monotonic()"
+  },
+  {
+    "name": "start told at play_start",
+    "file": "src/player.js",
+    "from": "        this.stream = true;\n",
+    "to": "        this.stream = true;\n        if (this.over) this.begin();\n"
+  },
+  {
+    "name": "start told at a flush",
+    "file": "src/player.js",
+    "from": "        this.flushed = true;\n",
+    "to": "        this.flushed = true;\n        if (this.over) this.begin();\n"
+  },
+  {
+    "name": "start told twice",
+    "file": "src/player.js",
+    "from": "    this.over = false;\n    this.announced",
+    "to": "    this.announced"
+  },
+  {
+    "name": "end forgotten",
+    "file": "src/player.js",
+    "from": "        this.over = true;\n",
+    "to": ""
+  },
+  {
+    "name": "unknown shown as paused",
+    "file": "src/player.js",
+    "from": "if (this.session === true && this.playing !== undefined) {",
+    "to": "if (this.session === true) {"
+  },
+  {
+    "name": "track told before its session",
+    "file": "src/player.js",
+    "from": "if (this.over || !this.playing ||",
+    "to": "if (!this.playing ||"
+  },
+  {
+    "name": "track told while the buffer is empty",
+    "file": "src/player.js",
+    "from": "|| this.flushed ||",
+    "to": "||"
+  },
+  {
+    "name": "track chosen in a pause never told",
+    "file": "src/player.js",
+    "from": "        // Another track chosen while the music was paused.\n        this.announce();\n",
+    "to": ""
+  },
+  {
+    "name": "track chosen in an AirPlay 2 pause never told",
+    "file": "src/player.js",
+    "from": "TIMINGS.metadataSettle, () => this.announce());",
+    "to": "TIMINGS.metadataSettle, () => {});"
+  },
+  {
+    "name": "texts lost at active_start",
+    "file": "src/player.js",
+    "from": "        if (!this.batch) {",
+    "to": "        if (true) {"
+  },
+  {
+    "name": "first track of the first session",
+    "file": "src/player.js",
+    "from": "    this.announced ??= NO_TRACK;\n",
+    "to": ""
+  },
+  {
+    "name": "track announced again after a loss",
+    "file": "src/player.js",
+    "from": "  reset() {\n",
+    "to": "  reset() {\n    this.announced = NO_TRACK;\n"
+  },
+  {
+    "name": "track of a receiver restarted",
+    "file": "src/player.js",
+    "from": "        if (this.stream) {",
+    "to": "        if (false) {"
+  },
+  {
+    "name": "stream kept after its end",
+    "file": "src/player.js",
+    "from": "        this.stream = false;\n",
+    "to": ""
+  },
+  {
+    "name": "texts of the new stream lost",
+    "file": "src/player.js",
+    "from": "this.forgetTrack({ batch: false })",
+    "to": "this.forgetTrack()"
+  },
+  {
+    "name": "texts timer kept at the end of a stream",
+    "file": "src/player.js",
+    "from": "      this.cancel('metadata');\n      this.batch",
+    "to": "      this.batch"
+  },
+  {
+    "name": "same title by another artist",
+    "file": "src/player.js",
+    "from": "track.artist !== last.artist))",
+    "to": "false))"
+  },
+  {
+    "name": "title not waited for",
+    "file": "src/player.js",
+    "from": "this.batch.texts.title === undefined ? left :",
+    "to": "false ? left :"
+  },
+  {
+    "name": "title kept with another artist",
+    "file": "src/player.js",
+    "from": "      texts.title !== undefined ||\n      ['artist', 'album'].some((key) => texts[key] && before[key] && texts[key] !== before[key]);",
+    "to": "      texts.title !== undefined;"
+  },
+  {
+    "name": "401 and 403 final",
+    "file": "src/events.js",
+    "from": "[401, 403, 408, 429]",
+    "to": "[408, 429]"
+  },
+  {
+    "name": "events unbounded",
+    "file": "src/events.js",
+    "from": "this.queue.length >= LIMITS.events",
+    "to": "false"
+  },
+  {
+    "name": "endless packet length",
+    "file": "src/mqtt.js",
+    "from": "if (this.header.length >= 5) {",
+    "to": "if (false) {"
   }
 ]

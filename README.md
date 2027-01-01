@@ -30,8 +30,10 @@ Gladys ⇄ SDK ⇄ src/handlers.js ⇄ src/app.js (ShairportApp)
   features `<device>:<key>`, the keys of `publishNowPlaying` (frozen).
 - **Freshness**: a retained message is ignored (its age is unknown). Shairport
   Sync has no "offline" message: before the first live message, after the broker
-  was lost, or after 3 h of silence while playing, the playback is unknown, shown
-  by the badge, and nothing is sent. Unknown is never turned into "stopped".
+  was lost, or after 3 h of silence while playing or paused, the playback is
+  unknown, shown by the badge, and nothing is sent. Unknown is never turned into
+  "stopped". The status is "connected" once the topics are subscribed to.
+- **Events**: any message may be lost (QoS 0). In doubt, no scene event leaves.
 
 ## Development
 

@@ -13,7 +13,7 @@ import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 import { ShairportApp } from '../src/app.js';
 import { registerHandlers } from '../src/handlers.js';
 import { SUBTOPICS } from '../src/messages.js';
-import { MAX_PACKET, connectBroker } from '../src/mqtt.js';
+import { MAX_PACKET, PacketGuard, connectBroker } from '../src/mqtt.js';
 import { broker } from './helpers/broker.js';
 import {
   F,
@@ -118,6 +118,18 @@ test('transport: a packet announced at 100 MB is cut at once, then the covers ar
   assert.ok(!b.subs.slice(first).includes('shairport/cover'));
   b.publish('shairport/title', 'Next');
   await waitFor(() => lastOf(a.gladys, 'title') === 'Next', 'the next title');
+});
+
+test('transport: a packet length that never ends is cut, the packets before it delivered', async () => {
+  const guard = new PacketGuard();
+  const out = [];
+  guard.on('data', (chunk) => out.push(chunk));
+  const failed = new Promise((resolve) => guard.on('error', resolve));
+  const good = Buffer.from([0xd0, 0x00]);
+  guard.write(Buffer.concat([good, Buffer.from([0x30, 0x80, 0x80, 0x80, 0x80])]));
+  const err = await Promise.race([failed, sleep(2000)]);
+  assert.match(err?.message ?? 'no error', /malformed/);
+  assert.deepEqual(Buffer.concat(out), good);
 });
 
 test('transport: a command, its answers, and never a second time after a reconnection', async (t) => {

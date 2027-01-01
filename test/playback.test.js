@@ -231,8 +231,7 @@ test('a retained message is never a value nor an event', async () => {
   await advance(5 * SECOND);
   assert.equal(gladys.fake.states.length, 0);
   assert.equal(events.length, 0);
-  assert.equal(gladys.fake.connectionStatus.connected, false);
-  assert.match(statusText(gladys), /Nothing known yet/);
+  assert.match(statusText(gladys), /not known now/);
   assert.equal(badge(gladys).degraded, true);
   assert.match(badge(gladys).message.en, /may be old/);
 });
@@ -254,7 +253,7 @@ test('the broker lost: unreachable, nothing "stopped", no event; nothing old sen
   await advance(MINUTE);
   assert.equal(gladys.fake.states.length, count, 'nothing known: nothing sent');
   assert.equal(badge(gladys).degraded, true);
-  assert.equal(gladys.fake.connectionStatus.connected, false);
+  assert.match(statusText(gladys), /not known now/);
   // A volume alone does not say that it plays.
   await say(['volume', '-3.00,0,0,0']);
   await advance(2 * SECOND);
@@ -305,13 +304,13 @@ test('playing but silent for 3 h: no longer vouched for, and back at the next me
   await advance(HOUR + 2 * MINUTE);
   assert.equal(badge(gladys).degraded, true);
   assert.match(badge(gladys).message.en, /silent for more than 3 h/);
-  assert.equal(gladys.fake.connectionStatus.connected, false);
+  assert.match(statusText(gladys), /not known now/);
   assert.deepEqual(statesOf(gladys, 'playback_state'), [PLAYING], 'not said to be stopped');
   assert.deepEqual(keys(events), ['playback_started']);
   await say(['volume', '-3.00,0,0,0']);
   await advance(2 * SECOND);
   assert.equal(badge(gladys).degraded, undefined);
-  assert.equal(gladys.fake.connectionStatus.connected, true);
+  assert.match(statusText(gladys), /known for 1/);
 });
 
 test('stopped and silent for a day is normal', async () => {
@@ -319,15 +318,25 @@ test('stopped and silent for a day is normal', async () => {
   await say('active_start', 'active_end');
   await advance(24 * HOUR);
   assert.equal(badge(gladys).degraded, undefined);
-  assert.equal(gladys.fake.connectionStatus.connected, true);
+  assert.match(statusText(gladys), /known for 1/);
 });
 
-test('paused and silent for hours is normal too', async () => {
-  const { gladys, say, advance } = await setup();
-  await say(...START, 'play_flush');
-  await advance(5 * HOUR);
-  assert.equal(lastOf(gladys, 'playback_state'), PAUSED);
-  assert.equal(badge(gladys).degraded, undefined);
+test('paused and silent for 3 h (or its end was lost): no longer vouched for, no event', async () => {
+  for (const last of ['play_flush', 'play_end']) {
+    const { gladys, events, say, advance } = await setup();
+    await say(...START, last);
+    await advance(2 * HOUR);
+    assert.equal(lastOf(gladys, 'playback_state'), PAUSED);
+    assert.equal(badge(gladys).degraded, undefined);
+    await advance(HOUR + 2 * MINUTE);
+    assert.equal(badge(gladys).degraded, true, last);
+    assert.match(badge(gladys).message.en, /playing or paused, but silent for more than 3 h/);
+    assert.equal(lastOf(gladys, 'playback_state'), PAUSED, 'not said to be stopped');
+    assert.deepEqual(keys(events), ['playback_started']);
+    await say('play_resume');
+    await advance(2 * SECOND);
+    assert.equal(badge(gladys).degraded, undefined);
+  }
 });
 
 test('a device added before any message: nothing known, nothing sent', async () => {
@@ -346,6 +355,302 @@ test('a configuration saved again and again does not reset the budget of states'
   await gladys.fake.configUpdated({ ...CONFIG, topics: 'shairport, other' });
   assert.equal(mqtt.clients.length, 2);
   assert.equal(app.publisher.window.length, used);
+});
+
+// --- Lost messages: no event repeated, lost nor false -----------------------------------
+
+/** The broker lost by Gladys for a minute, then back. */
+const cut = async ({ mqtt, advance }) => {
+  mqtt.last.close();
+  await advance(MINUTE);
+  mqtt.last.open();
+  await advance(SECOND);
+};
+const tracksOf = (events) => events.filter(([k]) => k === 'track_changed').map(([, d]) => d.title);
+
+test('active_start lost by a receiver away from the broker: the next sound is a start, once', async () => {
+  const { gladys, events, say, advance } = await setup();
+  await say(...START, 'play_end', 'active_end');
+  await advance(MINUTE);
+  await say(...track('One'), ['volume', '-3.00,0,0,0'], ['play_flush', '1']);
+  await advance(2 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), IDLE, 'no sound yet');
+  await say('play_resume');
+  await advance(2 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), PLAYING);
+  assert.equal(lastOf(gladys, 'title'), 'One');
+  await say('play_flush', 'play_resume');
+  await advance(10 * SECOND);
+  await say('play_end', 'active_end');
+  await advance(2 * SECOND);
+  assert.deepEqual(keys(events), [
+    'playback_started',
+    'playback_ended',
+    'playback_started',
+    'track_changed',
+    'playback_ended',
+  ]);
+});
+
+test('AirPlay 2 without a delay: play_start comes before the sound, a single start', async () => {
+  const { gladys, events, say, advance } = await setup();
+  await say('active_start', 'active_end', 'play_start', ...track('One'));
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), IDLE);
+  await say('active_start', 'play_resume');
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), PLAYING);
+  assert.deepEqual(keys(events), [
+    'playback_started',
+    'playback_ended',
+    'playback_started',
+    'track_changed',
+  ]);
+});
+
+test('a flush of a session already over is not a start', async () => {
+  const { gladys, events, say, advance } = await setup();
+  await say(...START, 'active_end', ['play_flush', '1'], ...track('Two'));
+  await advance(10 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), IDLE);
+  assert.deepEqual(keys(events), ['playback_started', 'playback_ended']);
+});
+
+test('the start missed while the broker was lost is told after a skip or a play_start too', async () => {
+  for (const first of ['play_flush', 'play_start']) {
+    const env = await setup();
+    const { gladys, events, say, advance } = env;
+    await say('active_start', 'active_end');
+    await cut(env);
+    await say(first, ...track('One'));
+    await advance(2 * SECOND);
+    assert.equal(events.length, 2, `${first} is not a sound`);
+    // Lost once more before the sound: still not told.
+    await cut(env);
+    await say(first, ...track('One'));
+    await advance(2 * SECOND);
+    await say('play_resume');
+    await advance(2 * SECOND);
+    assert.equal(lastOf(gladys, 'playback_state'), PLAYING);
+    assert.deepEqual(keys(events).slice(2), ['playback_started', 'track_changed'], first);
+  }
+});
+
+test('the start missed, then a true active_start: told once', async () => {
+  const env = await setup();
+  await env.say('active_start', 'active_end');
+  await cut(env);
+  await env.say('play_start', 'active_start', 'play_resume');
+  await env.advance(2 * SECOND);
+  assert.deepEqual(keys(env.events).slice(2), ['playback_started']);
+});
+
+test('back in the middle of a session: a flush says nothing of the playback before 5 s', async () => {
+  const env = await setup();
+  const { gladys, say, advance } = env;
+  await say(...START);
+  await advance(2 * SECOND);
+  await cut(env);
+  await say('play_flush');
+  await advance(3 * SECOND);
+  assert.deepEqual(statesOf(gladys, 'playback_state'), [PLAYING], 'not a pause yet');
+  assert.equal(badge(gladys).degraded, true);
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), PAUSED);
+  assert.equal(badge(gladys).degraded, undefined);
+});
+
+test('the same track after a loss of the broker is not another one', async () => {
+  const env = await setup();
+  await env.say(...START, ...track('One'));
+  await env.advance(3 * SECOND);
+  await cut(env);
+  await env.say('play_flush', ...track('One'), 'play_resume');
+  await env.advance(3 * SECOND);
+  assert.deepEqual(tracksOf(env.events), ['One']);
+});
+
+test('another track chosen during a pause is told when it plays', async () => {
+  const { gladys, events, say, advance } = await setup();
+  await say(...START, ...track('One'));
+  await advance(3 * SECOND);
+  await say('play_flush', ...track('Two'));
+  await advance(10 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), PAUSED);
+  assert.equal(lastOf(gladys, 'title'), 'Two');
+  assert.deepEqual(tracksOf(events), ['One'], 'nothing plays');
+  await say('play_resume');
+  await advance(SECOND);
+  assert.deepEqual(tracksOf(events), ['One', 'Two']);
+});
+
+test('playback unknown after a loss of the broker: another track is told at the next sound only', async () => {
+  const env = await setup();
+  await env.say(...START, ...track('One'));
+  await env.advance(3 * SECOND);
+  await cut(env);
+  await env.say(...track('Two'));
+  await env.advance(3 * SECOND);
+  assert.deepEqual(tracksOf(env.events), ['One']);
+  await env.say('play_resume');
+  await env.advance(SECOND);
+  assert.deepEqual(tracksOf(env.events), ['One', 'Two']);
+});
+
+test('started with a title before its active_start: the first track of the session is told', async () => {
+  const { events, say, advance } = await setup();
+  await say(...track('One'));
+  await advance(3 * SECOND);
+  await say('active_start');
+  await advance(SECOND);
+  assert.deepEqual(keys(events), ['playback_started', 'track_changed']);
+});
+
+test('started on an artist alone: the first title may be an old one, not told', async () => {
+  const { events, say, advance } = await setup();
+  await say('play_resume', ['artist', 'A']);
+  await advance(3 * SECOND);
+  await say(['title', 'One']);
+  await advance(3 * SECOND);
+  assert.equal(events.length, 0);
+});
+
+test('album and artist, then the title 700 ms later: one track, never half of two', async () => {
+  const { gladys, events, say, advance } = await setup();
+  await say(...START, ...track('One', 'A', 'X'));
+  await advance(3 * SECOND);
+  await say(['album', 'Y'], ['artist', 'B']);
+  await advance(700);
+  await say(['title', 'Two']);
+  await advance(3 * SECOND);
+  assert.deepEqual(statesOf(gladys, 'artist').slice(-2), ['A', 'B']);
+  assert.equal(lastOf(gladys, 'title'), 'Two');
+  assert.equal(lastOf(gladys, 'album'), 'Y');
+  assert.deepEqual(tracksOf(events), ['One', 'Two']);
+  const { title, artist, album } = events.at(-1)[1];
+  assert.deepEqual([title, artist, album], ['Two', 'B', 'Y']);
+  // Its title lost: unknown, never the one of the track before with another artist.
+  await say(['album', 'Y'], ['artist', 'C'], 'play_flush', 'play_resume');
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'artist'), 'C');
+  assert.equal(lastOf(gladys, 'title'), '');
+  assert.deepEqual(tracksOf(events), ['One', 'Two']);
+});
+
+test('the same title by another artist is another track', async () => {
+  const { events, say, advance } = await setup();
+  await say(...START, ...track('Hello', 'A'));
+  await advance(3 * SECOND);
+  await say(...track('Hello', 'B'));
+  await advance(3 * SECOND);
+  assert.deepEqual(
+    events.slice(1).map(([, d]) => d.artist),
+    ['A', 'B'],
+  );
+});
+
+test('texts still being received when the stream closes are forgotten with it', async () => {
+  const { gladys, events, logger, say, advance } = await setup();
+  await say(...START);
+  await advance(2 * SECOND);
+  await say(...track('One'), 'play_end');
+  await advance(3 * SECOND);
+  await say('play_start');
+  await advance(3 * SECOND);
+  assert.deepEqual(statesOf(gladys, 'title'), ['']);
+  assert.deepEqual(tracksOf(events), []);
+  assert.ok(!logger.lines.some((l) => /failed/.test(l)), logger.lines.join('\n'));
+});
+
+test('a receiver restarted while it played: its old track is forgotten, and not told again', async () => {
+  const { gladys, events, say, advance } = await setup();
+  // The artist comes late: still the same track.
+  await say(...START, ['title', 'One'], ['cover', png()]);
+  await advance(3 * SECOND);
+  await say(['artist', 'A']);
+  await advance(3 * SECOND);
+  await say(...START);
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'playback_state'), PLAYING);
+  assert.equal(lastOf(gladys, 'title'), '');
+  assert.equal(lastOf(gladys, 'artwork'), '');
+  await say(['title', 'One'], ['artist', 'A']);
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'title'), 'One');
+  assert.deepEqual(tracksOf(events), ['One']);
+  // The texts that come just before the new start are the ones of the new session.
+  await say(...track('Two'), ...START);
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'title'), 'Two');
+  assert.deepEqual(tracksOf(events), ['One', 'Two']);
+});
+
+test('a receiver restarted in a pause: a track chosen before is not told with the new session', async () => {
+  for (const end of [[], ['active_end']]) {
+    const { gladys, events, say, advance } = await setup();
+    await say(...START, ...track('One'));
+    await advance(3 * SECOND);
+    await say('play_flush', ...end, ...track('Two'));
+    await advance(MINUTE);
+    await say(...START);
+    await advance(3 * SECOND);
+    assert.equal(lastOf(gladys, 'title'), '');
+    assert.deepEqual(tracksOf(events), ['One']);
+  }
+});
+
+test('active_end lost in an AirPlay 2 pause: no new stream, the track chosen meanwhile is told', async () => {
+  const { gladys, events, say, advance } = await setup();
+  await say(...START, ...track('One'));
+  await advance(3 * SECOND);
+  await say('play_flush', ...track('Two'));
+  await advance(MINUTE);
+  await say('active_start');
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'title'), 'Two');
+  assert.deepEqual(tracksOf(events), ['One', 'Two']);
+});
+
+test('another phone: the title it gives before its stream opens is kept', async () => {
+  const { gladys, events, say, advance } = await setup();
+  await say(...START, ...track('One'));
+  await advance(3 * SECOND);
+  await say('play_end', ...track('Two'));
+  await advance(2 * SECOND);
+  await say('play_start', 'play_resume');
+  await advance(2 * SECOND);
+  assert.equal(lastOf(gladys, 'title'), 'Two');
+  assert.deepEqual(keys(events), ['playback_started', 'track_changed', 'track_changed']);
+});
+
+test('a session only deduced, then its active_start: the title heard meanwhile is kept', async () => {
+  const { gladys, say, advance } = await setup();
+  await say('play_resume', ...track('One'));
+  await advance(3 * SECOND);
+  await say('active_start');
+  await advance(3 * SECOND);
+  assert.equal(lastOf(gladys, 'title'), 'One');
+});
+
+test('a topic added: the others keep what they were, as after a loss of the broker', async () => {
+  const { gladys, mqtt, events, say, advance } = await setup();
+  await say(...START, ...track('One'));
+  await advance(3 * SECOND);
+  await say('active_end');
+  await gladys.fake.configUpdated({ ...CONFIG, topics: 'shairport, other' });
+  mqtt.last.open();
+  await advance(SECOND);
+  assert.equal(badge(gladys).degraded, true, 'unknown until the next message');
+  await say('play_flush', ...track('One'), 'play_resume');
+  await advance(3 * SECOND);
+  assert.deepEqual(keys(events).slice(2), ['playback_ended', 'playback_started']);
+  // Another broker: maybe another receiver.
+  await say('active_end');
+  await gladys.fake.configUpdated({ ...CONFIG, broker_url: '192.168.1.21' });
+  mqtt.last.open();
+  await say('play_resume');
+  await advance(3 * SECOND);
+  assert.equal(keys(events).at(-1), 'playback_ended');
 });
 
 // --- Gladys ------------------------------------------------------------------------
@@ -470,6 +775,74 @@ test('a start being sent when the music ends is not tried again', async () => {
   reject(new Error('socket hang up'));
   await advance(20 * SECOND);
   assert.deepEqual(keys(events), ['playback_ended']);
+});
+
+/** Gladys takes no event until `back()`; `tries` counts them. */
+function refusing(gladys, error) {
+  const original = gladys.publishSceneEvent;
+  const gate = { tries: 0, back: () => (gladys.publishSceneEvent = original) };
+  gladys.publishSceneEvent = async () => {
+    gate.tries += 1;
+    throw error;
+  };
+  return gate;
+}
+
+test('a 401 or a 403 of the moment is tried again', async () => {
+  for (const status of [401, 403]) {
+    const { gladys, events, say, advance } = await setup();
+    const gate = refusing(gladys, new GladysApiError(status, 'NO', 'not now'));
+    await say('active_start');
+    await advance(SECOND);
+    gate.back();
+    await advance(10 * SECOND);
+    assert.deepEqual(keys(events), ['playback_started'], String(status));
+  }
+});
+
+test('an event waiting for Gladys is kept when a topic is added, dropped with its device', async () => {
+  const { gladys, events, say, advance } = await setup();
+  let gate = refusing(gladys, new Error('fetch failed'));
+  await say('active_start');
+  await gladys.fake.configUpdated({ ...CONFIG, topics: 'shairport, other' });
+  gate.back();
+  await advance(10 * SECOND);
+  assert.deepEqual(keys(events), ['playback_started']);
+  gate = refusing(gladys, new Error('fetch failed'));
+  await say('active_end');
+  await advance(SECOND);
+  await gladys.fake.deviceDeleted(createdDevice());
+  gate.back();
+  await advance(20 * SECOND);
+  assert.deepEqual(keys(events), ['playback_started']);
+});
+
+test('an event waiting for Gladys does not leave after the stop', async () => {
+  const { gladys, app, clock, events, say, advance } = await setup();
+  const gate = refusing(gladys, new Error('fetch failed'));
+  await say('active_start');
+  await advance(SECOND);
+  await gladys.fake.configUpdated({ ...CONFIG, topics: 'shairport, other' });
+  app.stop();
+  assert.equal(clock.pending, 0, 'no timer left');
+  gate.back();
+  await advance(MINUTE);
+  assert.equal(events.length, 0);
+});
+
+test('the events waiting for Gladys are bounded', async () => {
+  const { gladys, events, logger, say, advance } = await setup();
+  const gate = refusing(gladys, new Error('fetch failed'));
+  await say('active_start');
+  for (let i = 0; i < LIMITS.events + 10; i += 1) {
+    await say(['title', `t${i}`]);
+    await advance(600);
+  }
+  // The first ones are over a minute old by now: what is left is counted as it leaves.
+  gate.back();
+  await advance(20 * SECOND);
+  assert.ok(events.length <= LIMITS.events, `${events.length} events`);
+  assert.ok(logger.lines.some((l) => /one was dropped/.test(l)));
 });
 
 test('a receiver not added in Gladys: followed, but neither state nor event', async () => {

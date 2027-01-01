@@ -11,11 +11,13 @@
 //   - a retained message (`publish_retain`) has no known age: never used as a
 //     value, nor as an event;
 //   - before the first message of a connection, the playback is unknown: the
-//     badge says so, nothing is sent;
+//     badge says so, nothing is sent. The status is "connected" all the same,
+//     once the broker answers and the topics are subscribed to;
 //   - the broker lost: badge "unreachable", no event, no "stopped". The start
-//     missed meanwhile is caught up with at the next sound, if nothing was
-//     playing before;
-//   - "playing" without any message for 3 h: no longer vouched for.
+//     missed meanwhile is caught up with at the next sound, if the receiver had
+//     said before that its session was over. The same when the configuration
+//     changes, for the topics kept on the same broker;
+//   - "playing" or "paused" without any message for 3 h: no longer vouched for.
 //
 // Remote control (an option, off by default): one word published on
 // <topic>/remote, never retained, never sent twice; the state shown comes
@@ -106,7 +108,8 @@ export class ShairportApp {
     /** artwork key -> raw base64, the most recent last */
     this.covers = new Map();
     this.coversOff = false;
-    this.denied = false;
+    /** The topics of this connection: true (subscribed to), false (refused), undefined (no answer yet). */
+    this.subscribed = undefined;
     /** message id -> (reasonCode | undefined) => void: the commands the broker has not answered */
     this.commands = new Map();
     this.lastStatus = undefined;
@@ -326,7 +329,6 @@ export class ShairportApp {
     this.unanswered = 0;
     this.failedAttempts = 0;
     this.coversOff = false;
-    this.denied = false;
     this.followReceivers();
     this.publishedDevices = undefined;
     this.badges.clear();
@@ -374,7 +376,11 @@ export class ShairportApp {
     await this.connectNow();
   }
 
-  /** One player per topic, nothing known yet, and what sends to Gladys. */
+  /**
+   * One player per topic, and what sends to Gladys. Nothing is known yet; a topic
+   * already followed on this broker keeps its player, as after a loss of the
+   * broker (the end of its last session, its last track).
+   */
   followReceivers() {
     const { gladys, logger, monotonic, timers } = this;
     const sent = this.publisher?.window ?? [];
@@ -387,31 +393,40 @@ export class ShairportApp {
     });
     // What was sent in the last minute still counts for Gladys.
     this.publisher.window = sent;
-    this.events = new SceneEvents({
+    // Kept: an event waiting for Gladys is still true.
+    this.events ??= new SceneEvents({
       send: (key, data) => gladys.publishSceneEvent(key, data),
       logger,
       monotonic,
       timers,
     });
+    const { brokerUrl } = this.config;
+    const followed = brokerUrl === this.followedBroker ? this.receivers : new Map();
+    this.followedBroker = brokerUrl;
     this.receivers = new Map();
     this.routes = new Map();
     for (const topic of this.config.topics) {
       const id = deviceId(gladys, topic);
-      const receiver = { topic, noRemote: false };
-      receiver.player = new Player({
-        monotonic,
-        later: (name, delay, fn) => this.later(`${name}:${id}`, delay, fn),
-        cancel: (name) => this.cancel(`${name}:${id}`),
-        changed: () => this.receiverChanged(id),
-        event: (key, track) => this.sceneEvent(key, id, topic, track),
-        coverRefused: (issue) =>
-          this.warnOnce(`cover:${issue}`, `A cover can not be shown by Gladys: ${issue}`),
-      });
+      const player = followed.get(id)?.player ?? this.createPlayer(id, topic);
+      player.lost();
+      const receiver = { topic, player, noRemote: false };
       this.receivers.set(id, receiver);
       for (const name of SUBTOPICS) {
         this.routes.set(`${topic}/${name}`, [receiver, name]);
       }
     }
+  }
+
+  createPlayer(id, topic) {
+    return new Player({
+      monotonic: this.monotonic,
+      later: (name, delay, fn) => this.later(`${name}:${id}`, delay, fn),
+      cancel: (name) => this.cancel(`${name}:${id}`),
+      changed: () => this.receiverChanged(id),
+      event: (key, track) => this.sceneEvent(key, id, topic, track),
+      coverRefused: (issue) =>
+        this.warnOnce(`cover:${issue}`, `A cover can not be shown by Gladys: ${issue}`),
+    });
   }
 
   /** Every minute: the receivers gone silent, and a save of /data that failed. */
@@ -611,9 +626,9 @@ export class ShairportApp {
     this.clearTimers({ all: final });
     this.timers.clearInterval(this.ticking);
     this.publisher?.stop();
-    this.events?.stop();
     this.endClient();
     if (final) {
+      this.events?.stop();
       this.stopped = true;
     }
   }
@@ -647,39 +662,46 @@ export class ShairportApp {
     );
     this.wasConnected = true;
     // A clean session: subscribe again.
-    this.denied = false;
+    this.subscribed = undefined;
     const topics = [...this.routes]
       .filter(([, [, name]]) => name !== COVER || !this.coversOff)
       .map(([topic]) => topic);
     const { client } = this;
     client.subscribe(topics, { qos: 0 }, (err, granted) => {
-      if (this.client !== client || !client.connected || !isDenied(err, granted)) {
+      if (this.client !== client || !client.connected) {
         return;
       }
-      // Never its message: it may quote the topic.
-      this.logger.warn('The broker refused a subscription');
-      this.denied = true;
+      this.subscribed = !isDenied(err, granted);
+      if (!this.subscribed) {
+        // Never its message: it may quote the topic.
+        this.logger.warn('The broker refused a subscription');
+      }
       this.updateStatus().catch(() => {});
     });
-    await this.updateStatus();
     await this.forgetFailures();
     if (generation === this.generation) {
       await this.updateBadges();
     }
   }
 
-  /** The status from what is known now. */
+  /**
+   * "Connected": the broker answers and the topics are subscribed to. What is not
+   * known of the receivers is said by the text and by the badge of each device.
+   */
   async updateStatus() {
-    if (!this.client?.connected || this.config.problem) {
+    if (!this.client?.connected || this.subscribed === undefined) {
       return undefined;
+    }
+    if (!this.subscribed) {
+      return this.setStatus(false, T.denied);
     }
     const total = this.receivers.size;
     const known = [...this.receivers.values()].filter((r) => r.player.current).length;
     const notes = { coversOff: this.coversOff };
-    if (known > 0) {
-      return this.setStatus(true, T.connected(known, total, notes));
-    }
-    return this.setStatus(false, this.denied ? T.denied : T.waiting(total, notes));
+    return this.setStatus(
+      true,
+      known > 0 ? T.connected(known, total, notes) : T.waiting(total, notes),
+    );
   }
 
   // --- Messages --------------------------------------------------------------------

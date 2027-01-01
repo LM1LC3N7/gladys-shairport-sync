@@ -80,6 +80,8 @@ test/                             node --test, SDK fake Gladys, fake broker, vir
 - **Unknown is not stopped.** Shairport Sync never says that it is off. Only a
   live message makes a state or an event; a retained one is ignored; without the
   broker nothing is sent, above all not "idle".
+- **In doubt, no event.** Any message may be lost: a scene event leaves only when
+  the messages prove it (`src/player.js`), never twice for the same thing.
 - **Commands.** Only the words of `commandOf`, only on `<topic>/remote`, only
   with the option, never retained, never sent twice. What is shown comes from
   the receiver.

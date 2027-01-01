@@ -38,6 +38,8 @@ obeying a command (the source was not one that can).
   AirPlay is not ours to use. Neutral cover. AirPlay is not in the name either.
 - Licence of Shairport Sync read again (MIT, BSD, ISC types): no code copied,
   messages only. No contact nor indemnity clause in it.
+- A topic kept in the settings keeps its player (end of the last session, last
+  track), and the events waiting for Gladys are kept too; another broker forgets.
 - The event topics (`active_start`, `play_end`...) rather than `active` and
   `playing`: the latter are missing from older versions and say nothing more.
 - Paused = `play_flush` without `play_resume` within 5 s, or `play_end`; idle =
@@ -50,11 +52,22 @@ obeying a command (the source was not one that can).
   gladys-ovms: a bridge between brokers relays them as live ones.
 - No "offline" exists in Shairport Sync. Chosen: the badge `local` with an orange
   dot while the playback is unknown, `unreachable` only when the broker is.
-  Never "idle" by deduction. The status is "connected" only once the playback of
-  a receiver is known.
-- A start missed while the broker was lost is told at the next sound if the
-  receiver was idle before; after a restart of the integration nothing is known,
-  so no event before the next `active_start`.
+  Never "idle" by deduction. The status is "connected" once the topics are
+  subscribed to, and its text says what is not known.
+- Silence: 3 h, playing or paused. Titles come every few minutes while playing, and
+  `active_end` follows a pause or the end of a stream within its delay.
+- A missed start is told at the next `play_resume` if the last thing known was
+  `active_end`, whoever lost the broker (Gladys or the receiver). Not on
+  `play_start` nor `play_flush`: read in rtsp.c and player.c (MIT), AirPlay 2 opens
+  the stream before the sound, and may flush after the end. After a restart of the
+  integration nothing is known, so no event before the next `active_start`.
+- `track_changed` waits for the sound (never while paused, flushed or unknown). A
+  `play_start` without the `play_end` of the stream before is a receiver restarted:
+  its track is forgotten.
+- An artist or an album of another track without its title: the title is unknown.
+- Limits left: a lost `play_flush` shows a pause as playing; a lost `play_resume`
+  shows a pause until the next message; with `active_state_timeout = 0`, a start,
+  an end and a start leave at each connection, as the receiver says them.
 - Scene events: tried again for a minute, then dropped (a late "music starts"
   would be false). If the answer of Gladys is lost, the event may run twice.
 - Remote control: an option, off by default, as it lets any scene act on the

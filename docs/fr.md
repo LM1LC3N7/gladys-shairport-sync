@@ -84,12 +84,21 @@ on l'éteint ou le débranche**. Donc :
 - un **point orange** sur le badge de l'appareil : la lecture n'est pas connue,
   l'affichage peut être ancien. C'est le cas après un démarrage de Gladys ou une
   perte du broker, jusqu'à ce que la musique démarre, se mette en pause ou
-  s'arrête ; et quand un récepteur annoncé en lecture est resté muet plus de
-  3 heures ;
+  s'arrête ; et quand un récepteur annoncé en lecture ou en pause est resté muet
+  plus de 3 heures. L'intégration, elle, est affichée comme connectée : elle joint
+  bien le broker ;
 - un badge **injoignable** : la connexion au broker est perdue (ou le sujet a été
   retiré des réglages) ;
-- un récepteur débranché en plein morceau reste affiché en lecture pendant ces
-  3 heures. Gladys ne fait pas croire que la musique a été arrêtée.
+- un récepteur débranché en plein morceau, ou en pleine pause, reste affiché en
+  lecture, ou en pause, pendant ces 3 heures. Gladys ne fait pas croire que la
+  musique a été arrêtée. Une pause qui dure vraiment plus longtemps prend aussi le
+  point orange, jusqu'au prochain message ;
+- enregistrer d'autres sujets dans les réglages, ou un nouveau mot de passe,
+  reconnecte l'intégration : le point orange revient sur chaque récepteur jusqu'à
+  son prochain message.
+
+Un message peut aussi se perdre en route, quand le récepteur est coupé du broker un
+moment : une pause ou un titre peut alors manquer jusqu'au suivant.
 
 Si vous activez `publish_retain` dans Shairport Sync, les messages gardés par le
 broker sont ignorés : rien ne dit leur âge. Ne lisez pas à travers un pont entre
@@ -103,16 +112,26 @@ Trois déclencheurs, pour un récepteur ou pour tous :
 - **AirPlay : la musique est terminée** : l'éteindre. Il arrive après le délai
   `active_state_timeout` ; allongez-le si de courtes pauses le déclenchent ;
 - **AirPlay : autre morceau**, avec `title`, `artist` et `album`. Le même titre
-  rejoué ne compte pas.
+  rejoué ne compte pas. Un morceau choisi pendant une pause est annoncé quand il est
+  joué.
 
-Un démarrage qui a lieu pendant que Gladys ou le broker est arrêté peut être
-manqué. Si le récepteur était connu comme arrêté avant une perte du broker, la
-scène part au prochain son entendu. Un événement que Gladys n'a pas pu prendre en
-une minute est abandonné.
+**Dans le doute, aucune scène ne part.** Peuvent donc être manqués :
+
+- un démarrage ou une fin pendant que Gladys, le broker ou la liaison du récepteur
+  est coupé. Si la dernière chose connue du récepteur était la fin de sa musique, le
+  démarrage manqué est annoncé au prochain son signalé : la fin du chargement, ou le
+  prochain saut ou la prochaine reprise. Après un redémarrage de Gladys, rien n'est
+  connu : la scène attend le prochain vrai démarrage. Une fin peut donc arriver sans
+  son démarrage ;
+- un autre morceau, tant que la lecture est inconnue (point orange), et le premier
+  entendu après un redémarrage de Gladys en pleine musique ;
+- un événement que Gladys n'a pas pu prendre en une minute.
 
 Avec une source AirPlay 2, une pause plus longue que `active_state_timeout`
 termine la session : « la musique est terminée », puis « la musique démarre » à la
-reprise. Une pause plus courte peut ne pas se voir du tout.
+reprise. Une pause plus courte peut ne pas se voir du tout. Ne mettez pas ce délai à
+0 : Shairport Sync annonce alors un démarrage, une fin et encore un démarrage à chaque
+connexion d'un téléphone.
 
 ## Télécommande
 
@@ -127,7 +146,9 @@ Cela dépend du téléphone et de l'application : certains ignorent ces commande
 Gladys n'affiche pas ce que vous avez demandé mais ce que le récepteur dit ensuite :
 rien ne change donc si la commande est ignorée. Si personne n'écoute (récepteur
 éteint, `enable_remote` absent), le badge le dit, avec un broker qui parle MQTT 5
-(c'est le cas de Mosquitto). Une commande n'est pas renvoyée quand le broker ne
+(c'est le cas de Mosquitto). « Personne » est la réponse du broker : un outil abonné à
+tout (MQTT Explorer, `mosquitto_sub -t '#'`) compte pour quelqu'un, et cache un
+récepteur éteint. Une commande n'est pas renvoyée quand le broker ne
 répond pas.
 
 Il n'y a pas de commande de volume : Shairport Sync n'accepte en MQTT que « un peu
@@ -135,13 +156,13 @@ plus fort » et « un peu moins fort ».
 
 ## Problèmes
 
-| Message                                 | Que faire                                                                                                                                              |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Rien de connu encore sur les récepteurs | Normal tant que la musique ne démarre pas, ne se met pas en pause ou ne s'arrête pas. Ensuite : même sujet des deux côtés ? `publish_parsed = "yes"` ? |
-| Le broker a refusé la connexion         | Mauvais utilisateur ou mot de passe. Rien n'est retenté tant que vous ne les corrigez pas ou n'appuyez pas sur « Tester la connexion »                 |
-| Le broker refuse la lecture des sujets  | Autorisez cet utilisateur à lire `<sujet>/#` (et à écrire `<sujet>/remote` pour la télécommande)                                                       |
-| Les pochettes ne sont plus lues         | L'une dépassait 2 Mo et votre broker ne parle pas MQTT 5. Redémarrez l'intégration pour réessayer                                                      |
-| Un titre mais pas de pochette           | `publish_cover` et `include_cover_art` ; ou une pochette de plus de 300 Ko (dit dans les journaux de l'intégration)                                    |
+| Message                                | Que faire                                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| La lecture n'est pas connue            | Normal tant que la musique ne démarre pas, ne se met pas en pause ou ne s'arrête pas. Ensuite : même sujet des deux côtés ? `publish_parsed = "yes"` ? |
+| Le broker a refusé la connexion        | Mauvais utilisateur ou mot de passe. Rien n'est retenté tant que vous ne les corrigez pas ou n'appuyez pas sur « Tester la connexion »                 |
+| Le broker refuse la lecture des sujets | Autorisez cet utilisateur à lire `<sujet>/#` (et à écrire `<sujet>/remote` pour la télécommande)                                                       |
+| Les pochettes ne sont plus lues        | L'une dépassait 2 Mo et votre broker ne parle pas MQTT 5. Redémarrez l'intégration pour réessayer                                                      |
+| Un titre mais pas de pochette          | `publish_cover` et `include_cover_art` ; ou une pochette de plus de 300 Ko (dit dans les journaux de l'intégration)                                    |
 
 Le bouton **Tester la connexion** écoute pendant 10 secondes : lancez de la musique
 pendant ce temps.

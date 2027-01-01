@@ -64,8 +64,8 @@ export const TIMINGS = {
    * within 2 to 3 s (`play_resume`), a pause does not.
    */
   pauseAfterFlush: 5 * SECOND,
-  /** Said to be playing, but no message at all for this long: no longer vouched for. */
-  silentWhilePlaying: 3 * HOUR,
+  /** Said to be playing or paused, but no message at all for this long: no longer vouched for. */
+  silentSession: 3 * HOUR,
   /** The silent receivers are looked for (and a failed save tried again) this often. */
   tick: MINUTE,
   /** A command without the answer of the broker after this long: sent, not confirmed. */
