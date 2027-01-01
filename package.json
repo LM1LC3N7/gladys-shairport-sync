@@ -1,6 +1,6 @@
 {
   "name": "gladys-shairport-sync",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Gladys Assistant external integration for Shairport Sync, the open source AirPlay receiver: what each receiver plays (playback, title, artist, cover, volume), scene triggers and an optional remote control, over the MQTT broker of the user. Unofficial, not affiliated with the Shairport Sync project nor with Apple.",
   "type": "module",

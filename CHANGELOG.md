@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
 ### Added
 
 - AirPlay receivers running Shairport Sync, read over the MQTT broker of the
@@ -22,4 +24,5 @@ the notes of the version's GitHub Release.
   does not announce that it is turned off.
 - "Test the connection" button.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-shairport-sync/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-shairport-sync/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-shairport-sync/releases/tag/v0.1.1
