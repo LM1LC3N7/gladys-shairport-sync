@@ -83,3 +83,7 @@ obeying a command (the source was not one that can).
   the integration give up the covers until the next start.
 - Ids: a digest of the topic, not salted (it is in the name of the device).
 - Never subscribed: `client_*`, `dacp_id`, `active_remote_id`, `server_ip`.
+
+## Next patch
+
+Next patch (shairport-sync-r2): playback shown unknown when titles go by after a lost play_resume (N2); a title more than 2 s after its artist leaves without artist nor album (N3); a partial refusal of the broker is told as a full one (N4), and has no test (N5)
