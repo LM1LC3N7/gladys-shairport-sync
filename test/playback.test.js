@@ -484,6 +484,32 @@ test('another track chosen during a pause is told when it plays', async () => {
   assert.deepEqual(tracksOf(events), ['One', 'Two']);
 });
 
+test('two tracks chosen during a pause: only the one heard is told', async () => {
+  const { events, say, advance } = await setup();
+  await say(...START, ...track('One'));
+  await advance(2 * SECOND);
+  await say('play_flush');
+  await advance(10 * SECOND);
+  await say(...track('Two'));
+  await advance(10 * SECOND);
+  await say(...track('Three'), 'play_resume');
+  await advance(3 * SECOND);
+  const titles = events.filter(([key]) => key === 'track_changed').map(([, data]) => data.title);
+  assert.deepEqual(titles, ['One', 'Three']);
+});
+
+test('the same title in a new stream is told again', async () => {
+  const { events, say, advance } = await setup();
+  await say(...START, ...track('One'));
+  await advance(2 * SECOND);
+  await say('play_end');
+  await advance(SECOND);
+  await say('play_start', ...track('One'), 'play_resume');
+  await advance(3 * SECOND);
+  const titles = events.filter(([key]) => key === 'track_changed').map(([, data]) => data.title);
+  assert.deepEqual(titles, ['One', 'One']);
+});
+
 test('playback unknown after a loss of the broker: another track is told at the next sound only', async () => {
   const env = await setup();
   await env.say(...START, ...track('One'));

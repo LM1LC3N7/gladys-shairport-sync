@@ -66,7 +66,7 @@ obeying a command (the source was not one that can).
   its track is forgotten.
 - An artist or an album of another track without its title: the title is unknown.
 - Limits left: a lost `play_flush` shows a pause as playing; a lost `play_resume`
-  shows a pause until the next message; with `active_state_timeout = 0`, a start,
+  shows a pause until the next resume, end or session (titles do not correct it); with `active_state_timeout = 0`, a start,
   an end and a start leave at each connection, as the receiver says them.
 - Scene events: tried again for a minute, then dropped (a late "music starts"
   would be false). If the answer of Gladys is lost, the event may run twice.

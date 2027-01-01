@@ -173,8 +173,11 @@ export class Player {
         }
         this.unknownSession();
         this.sound();
-        // Another track chosen while the music was paused.
-        this.announce();
+        // Another track chosen while the music was paused. The texts of a newer one may
+        // be coming: only the last one chosen is heard, and told.
+        if (!this.batch) {
+          this.later('metadata', TIMINGS.metadataSettle, () => this.announce());
+        }
         break;
       default:
         // play_start

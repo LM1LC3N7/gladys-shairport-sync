@@ -98,7 +98,9 @@ on l'éteint ou le débranche**. Donc :
   son prochain message.
 
 Un message peut aussi se perdre en route, quand le récepteur est coupé du broker un
-moment : une pause ou un titre peut alors manquer jusqu'au suivant.
+moment : une pause ou un titre peut alors manquer jusqu'au suivant. Si c'est la reprise
+du son qui se perd, le récepteur reste affiché « en pause » ou « arrêté » alors que les
+titres défilent, jusqu'à la prochaine reprise, au prochain saut ou à la fin.
 
 Si vous activez `publish_retain` dans Shairport Sync, les messages gardés par le
 broker sont ignorés : rien ne dit leur âge. Ne lisez pas à travers un pont entre

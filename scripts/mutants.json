@@ -404,20 +404,32 @@
   {
     "name": "track chosen in a pause never told",
     "file": "src/player.js",
-    "from": "        // Another track chosen while the music was paused.\n        this.announce();\n",
+    "from": "        // Another track chosen while the music was paused. The texts of a newer one may\n        // be coming: only the last one chosen is heard, and told.\n        if (!this.batch) {\n          this.later('metadata', TIMINGS.metadataSettle, () => this.announce());\n        }\n",
     "to": ""
+  },
+  {
+    "name": "two tracks chosen in a pause both told",
+    "file": "src/player.js",
+    "from": "        // Another track chosen while the music was paused. The texts of a newer one may\n        // be coming: only the last one chosen is heard, and told.\n        if (!this.batch) {\n          this.later('metadata', TIMINGS.metadataSettle, () => this.announce());\n        }\n",
+    "to": "        // Another track chosen while the music was paused. The texts of a newer one may\n        // be coming: only the last one chosen is heard, and told.\n        this.announce();\n"
+  },
+  {
+    "name": "last track told kept after the end of the stream",
+    "file": "src/player.js",
+    "from": "        this.forgetTrack();\n        this.announced = NO_TRACK;\n",
+    "to": "        this.forgetTrack();\n"
   },
   {
     "name": "track chosen in an AirPlay 2 pause never told",
     "file": "src/player.js",
-    "from": "TIMINGS.metadataSettle, () => this.announce());",
-    "to": "TIMINGS.metadataSettle, () => {});"
+    "from": "        this.sound();\n        if (!this.batch) {\n          // A track chosen during an AirPlay 2 pause, unless a new stream opens now.\n          this.later('metadata', TIMINGS.metadataSettle, () => this.announce());\n        }\n",
+    "to": "        this.sound();\n"
   },
   {
     "name": "texts lost at active_start",
     "file": "src/player.js",
-    "from": "        if (!this.batch) {",
-    "to": "        if (true) {"
+    "from": "        this.sound();\n        if (!this.batch) {",
+    "to": "        this.sound();\n        if (true) {"
   },
   {
     "name": "first track of the first session",

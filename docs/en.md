@@ -91,7 +91,9 @@ turned off or unplugged**. So:
   orange dot comes back on every receiver until its next message.
 
 A message may also be lost on the way, when the receiver is away from the broker for
-a moment: a pause or a title may then be missed until the next one.
+a moment: a pause or a title may then be missed until the next one. If the return of
+the sound is what was lost, the receiver stays shown as paused or stopped while the
+titles go by, until the next resume, the next skip or the end.
 
 If you set `publish_retain` in Shairport Sync, the messages kept by the broker are
 ignored: nothing tells how old they are. Do not read through a bridge between two
