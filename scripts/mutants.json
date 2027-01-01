@@ -1,0 +1,308 @@
+[
+  {
+    "name": "retained value used",
+    "file": "src/app.js",
+    "from": "if (!route || packet?.retain === true) {",
+    "to": "if (!route) {"
+  },
+  {
+    "name": "receivers not told of the loss",
+    "file": "src/app.js",
+    "from": "          player.lost();\n",
+    "to": ""
+  },
+  {
+    "name": "command without the option",
+    "file": "src/app.js",
+    "from": "    if (!this.config.remote) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "command kept in the client",
+    "file": "src/app.js",
+    "from": "          client.removeOutgoingMessage(id);\n",
+    "to": ""
+  },
+  {
+    "name": "command retained",
+    "file": "src/app.js",
+    "from": "{ qos: 1, retain: false }",
+    "to": "{ qos: 1, retain: true }"
+  },
+  {
+    "name": "commands not settled at a loss",
+    "file": "src/app.js",
+    "from": "        this.settleCommands();\n        for",
+    "to": "        for"
+  },
+  {
+    "name": "nobody listening ignored",
+    "file": "src/app.js",
+    "from": "    if (nobody) {\n      throw",
+    "to": "    if (false) {\n      throw"
+  },
+  {
+    "name": "broker refusal of a command ignored",
+    "file": "src/app.js",
+    "from": "    if (reason >= REFUSED) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "covers asked for again",
+    "file": "src/app.js",
+    "from": "name !== COVER || !this.coversOff",
+    "to": "true"
+  },
+  {
+    "name": "covers unbounded",
+    "file": "src/app.js",
+    "from": "if (this.covers.size <= most) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "events of a device not created",
+    "file": "src/app.js",
+    "from": "    if (!this.createdDevice(id)) {\n      return;\n    }\n    this.events.push",
+    "to": "    this.events.push"
+  },
+  {
+    "name": "status connected without a known playback",
+    "file": "src/app.js",
+    "from": "    if (known > 0) {",
+    "to": "    if (true) {"
+  },
+  {
+    "name": "refused credentials sent again",
+    "file": "src/app.js",
+    "from": "    if (credentials === this.refusedKey) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "mark not read after a restart",
+    "file": "src/app.js",
+    "from": "if (sameMark(this.memory.refused, refusedMark(this.memory.salt, credentials))) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "pause ignored",
+    "file": "src/app.js",
+    "from": "if (wait > 0 && this.hasCredentials()) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "unanswered never paused",
+    "file": "src/app.js",
+    "from": "if (!this.hasCredentials() || this.unanswered < 2) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "denied subscription ignored",
+    "file": "src/app.js",
+    "from": "      this.denied = true;\n",
+    "to": ""
+  },
+  {
+    "name": "test without a cooldown",
+    "file": "src/app.js",
+    "from": "mono - this.lastTest < TIMINGS.testCooldown",
+    "to": "false"
+  },
+  {
+    "name": "config read once only",
+    "file": "src/app.js",
+    "from": "        this.gladysConnected().catch((e) => this.logger.error(`getConfig: ${e.message}`));\n",
+    "to": ""
+  },
+  {
+    "name": "features lost",
+    "file": "src/device.js",
+    "from": "return kept.length === 0 ? device :",
+    "to": "return true ? device :"
+  },
+  {
+    "name": "unknown sent as idle",
+    "file": "src/player.js",
+    "from": "if (this.heardAt === undefined || this.silent) {",
+    "to": "if (this.silent) {"
+  },
+  {
+    "name": "silent still vouched for",
+    "file": "src/player.js",
+    "from": ">= TIMINGS.silentWhilePlaying",
+    "to": ">= Infinity"
+  },
+  {
+    "name": "idle silent is suspect",
+    "file": "src/player.js",
+    "from": "      this.playing === true &&\n",
+    "to": ""
+  },
+  {
+    "name": "flush is a pause at once",
+    "file": "src/player.js",
+    "from": "this.later('flush', TIMINGS.pauseAfterFlush, () => {",
+    "to": "this.later('flush', 0, () => {"
+  },
+  {
+    "name": "resume does not cancel the pause",
+    "file": "src/player.js",
+    "from": "        // play_start, play_resume: sound.\n        this.cancel('flush');\n",
+    "to": "        // play_start, play_resume: sound.\n"
+  },
+  {
+    "name": "missed start not told",
+    "file": "src/player.js",
+    "from": "this.session === undefined && this.sessionBefore === false",
+    "to": "false"
+  },
+  {
+    "name": "false start after a restart",
+    "file": "src/player.js",
+    "from": "this.session === undefined && this.sessionBefore === false",
+    "to": "this.session === undefined"
+  },
+  {
+    "name": "track kept over a stream",
+    "file": "src/player.js",
+    "from": "        this.forgetTrack();\n",
+    "to": ""
+  },
+  {
+    "name": "timers kept over a loss",
+    "file": "src/player.js",
+    "from": "    for (const name of ['flush', 'metadata']) {\n      this.cancel(name);\n    }\n",
+    "to": ""
+  },
+  {
+    "name": "artist of the track before",
+    "file": "src/player.js",
+    "from": "...(texts.title === undefined ? before : NO_TRACK), ...texts",
+    "to": "...before, ...texts"
+  },
+  {
+    "name": "cover of another album",
+    "file": "src/player.js",
+    "from": "if (!sameAlbum && !justReceived) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "cover before its texts lost",
+    "file": "src/player.js",
+    "from": "if (!sameAlbum && !justReceived) {",
+    "to": "if (!sameAlbum) {"
+  },
+  {
+    "name": "event while nothing plays",
+    "file": "src/player.js",
+    "from": "if (this.session === false || track.title === '') {",
+    "to": "if (track.title === '') {"
+  },
+  {
+    "name": "first track of a restart told",
+    "file": "src/player.js",
+    "from": "      last !== undefined &&\n",
+    "to": ""
+  },
+  {
+    "name": "metadata never forced",
+    "file": "src/player.js",
+    "from": "Math.max(0, Math.min(TIMINGS.metadataSettle, left))",
+    "to": "TIMINGS.metadataSettle"
+  },
+  {
+    "name": "mute erases the level",
+    "file": "src/player.js",
+    "from": "level.volume ?? this.volume",
+    "to": "level.volume ?? 0"
+  },
+  {
+    "name": "volume out of range accepted",
+    "file": "src/messages.js",
+    "from": "if (db < min || db > max) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "text not bounded",
+    "file": "src/messages.js",
+    "from": "payload.length > LIMITS.textBytes",
+    "to": "false"
+  },
+  {
+    "name": "cover not checked",
+    "file": "src/messages.js",
+    "from": "issue === undefined ?",
+    "to": "true ?"
+  },
+  {
+    "name": "no budget",
+    "file": "src/publisher.js",
+    "from": "if (used < this.budget) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "no spacing",
+    "file": "src/publisher.js",
+    "from": "(this.sentAt.get(id) ?? -Infinity) + TIMINGS.publishInterval",
+    "to": "-Infinity"
+  },
+  {
+    "name": "failed batch forgotten",
+    "file": "src/publisher.js",
+    "from": "          this.dirty.add(id);\n",
+    "to": ""
+  },
+  {
+    "name": "no backoff",
+    "file": "src/publisher.js",
+    "from": "this.retryAt = now + this.backoff;",
+    "to": "this.retryAt = now;"
+  },
+  {
+    "name": "event never given up",
+    "file": "src/events.js",
+    "from": "this.monotonic() - event.at >= TIMINGS.eventMaxAge",
+    "to": "false"
+  },
+  {
+    "name": "final refusal repeated",
+    "file": "src/events.js",
+    "from": "if (isFinal(err)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "outdated start tried again",
+    "file": "src/events.js",
+    "from": "if (event.outdated) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "start waiting leaves before the end",
+    "file": "src/events.js",
+    "from": "!e.outdated || e.sending",
+    "to": "true"
+  },
+  {
+    "name": "packet guard off",
+    "file": "src/mqtt.js",
+    "from": "if (length + this.header.length > this.max) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "no maximumPacketSize",
+    "file": "src/mqtt.js",
+    "from": "...(protocolVersion === 5 ? { properties",
+    "to": "...(false ? { properties"
+  },
+  {
+    "name": "wildcard topic accepted",
+    "file": "src/config.js",
+    "from": "/[+#\\ufffd]|^\\$|\\/$/.test(topic)",
+    "to": "false"
+  },
+  {
+    "name": "remote on by default",
+    "file": "src/config.js",
+    "from": "remote: strictTrue(c.enable_remote)",
+    "to": "remote: !strictFalse(c.enable_remote)"
+  }
+]
